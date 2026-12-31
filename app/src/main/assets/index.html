@@ -43,20 +43,27 @@ th{color:var(--mute);font-weight:500}
 </head>
 <body>
 <header><div class="inner" aria-live="polite">
-  <h1>Tổng tiền nhận cuối kỳ</h1>
+  <h1 id="title">Tổng tiền nhận cuối kỳ</h1>
   <div id="total"></div>
   <div id="interest"></div>
   <div class="ratio"><i id="bar"></i></div>
 </div></header>
 
 <main>
+<nav class="card"><div class="seg">
+  <button id="tabCalc" aria-pressed="true">Tính lãi</button>
+  <button id="tabGoal" aria-pressed="false">Kế hoạch</button>
+</div></nav>
+<div id="pageCalc">
 <section class="card">
   <div class="seg">
     <button id="bSimple" aria-pressed="false">Lãi đơn</button>
     <button id="bComp" aria-pressed="true">Lãi kép</button>
   </div>
   <label for="p">Số tiền gốc (đồng)</label>
-  <input id="p" inputmode="numeric" value="100.000.000">
+  <input id="p" inputmode="numeric" value="100.000.000" class="money">
+  <label for="d">Gửi thêm hằng tháng (đồng)</label>
+  <input id="d" inputmode="numeric" value="0" class="money">
   <label for="r">Lãi suất (%)</label>
   <div class="field">
     <input id="r" inputmode="decimal" value="6">
@@ -93,6 +100,35 @@ th{color:var(--mute);font-weight:500}
   </table></div>
   <p class="note">Kết quả để tham khảo, chưa tính thuế, phí. Kỳ lẻ của lãi kép được tính theo lũy thừa phân số nên có thể khác cách tính của ngân hàng.</p>
 </section>
+</div>
+<div id="pageGoal" hidden>
+<section class="card">
+  <label for="kind" style="margin-top:0">Mục tiêu</label>
+  <select id="kind" style="width:100%">
+    <option value="2000000000">🏠 Mua nhà</option><option value="700000000">🚗 Mua xe</option>
+    <option value="50000000">✈️ Du lịch</option><option value="300000000">💍 Đám cưới</option>
+    <option value="500000000">🎓 Học tập</option><option value="100000000">🎯 Mục tiêu khác</option>
+  </select>
+  <label for="g">Số tiền cần đạt (đồng)</label>
+  <input id="g" inputmode="numeric" class="money">
+  <label for="s">Số tiền đang có (đồng)</label>
+  <input id="s" inputmode="numeric" class="money" value="100.000.000">
+  <label for="gr">Lãi suất tiết kiệm (%/năm, nhập lãi hằng tháng)</label>
+  <input id="gr" inputmode="decimal" value="6">
+  <label>Bạn muốn tính</label>
+  <div class="seg">
+    <button id="mPay" aria-pressed="true">Tiền mỗi tháng</button>
+    <button id="mDate" aria-pressed="false">Ngày hoàn thành</button>
+  </div>
+  <div id="boxDate"><label for="when">Muốn đạt vào ngày</label><input id="when" type="date"></div>
+  <div id="boxPay" hidden><label for="pay">Gửi được mỗi tháng (đồng)</label><input id="pay" inputmode="numeric" class="money" value="10.000.000"></div>
+</section>
+<section class="card">
+  <h2>Chi tiết kế hoạch</h2>
+  <div id="plan"></div>
+  <p class="note">Giả định gửi vào cuối mỗi tháng, lãi suất không đổi, chưa tính thuế, phí và giá tài sản tăng.</p>
+</section>
+</div>
 </main>
 
 <script>
@@ -106,8 +142,13 @@ function calc() {
   const rate = Math.min(num($('r').value) * $('ru').value, 1000) / 100;
   const months = Math.min(num($('t').value) * $('tu').value, 1200);
   const n = Number($('n').value);
-  const simple = m => P * (1 + rate * m / 12);
-  const comp = m => P * Math.pow(1 + rate / n, n * m / 12);
+  const D = Number($('d').value.replace(/\D/g, ''));
+  const i = Math.pow(1 + rate / n, n / 12) - 1;
+  const simple = m => { const k = Math.floor(m);
+    return P * (1 + rate * m / 12) + D * k + D * rate / 12 * (k * (k - 1) / 2 + k * (m - k)); };
+  const comp = m => { const k = Math.floor(m);
+    return P * Math.pow(1 + i, m) + (i ? D * (Math.pow(1 + i, k) - 1) / i : D * k) * Math.pow(1 + i, m - k); };
+  const paid = m => P + D * Math.floor(m);
   const f = compound ? comp : simple;
   const end = f(months);
 
@@ -118,10 +159,10 @@ function calc() {
     return;
   }
   $('total').textContent = money(end);
-  $('interest').textContent = 'Tiền lãi: ' + money(end - P);
-  $('bar').style.width = (end ? P / end * 100 : 100) + '%';
-  $('cs').textContent = money(simple(months) - P);
-  $('cc').textContent = money(comp(months) - P);
+  $('interest').textContent = 'Tiền lãi: ' + money(end - paid(months)) + ' · Vốn góp: ' + money(paid(months));
+  $('bar').style.width = (end ? paid(months) / end * 100 : 100) + '%';
+  $('cs').textContent = money(simple(months) - paid(months));
+  $('cc').textContent = money(comp(months) - paid(months));
   const d = comp(months) - simple(months);
   $('cd').textContent = (d < -0.5 ? '−' : '+') + money(Math.abs(d));
 
@@ -140,7 +181,7 @@ function calc() {
   if (months > 0) marks.push(months);
   $('rows').innerHTML = marks.map(m => {
     const label = step === 12 && m % 12 === 0 ? 'Năm ' + m / 12 : 'Tháng ' + +m.toFixed(1);
-    return `<tr><td>${label}</td><td>${money(f(m) - P)}</td><td>${money(f(m))}</td></tr>`;
+    return `<tr><td>${label}</td><td>${money(f(m) - paid(m))}</td><td>${money(f(m))}</td></tr>`;
   }).join('');
 }
 
@@ -153,12 +194,85 @@ function setType(c) {
 }
 $('bSimple').onclick = () => setType(false);
 $('bComp').onclick = () => setType(true);
-$('p').addEventListener('input', e => {
+document.querySelectorAll('.money').forEach(el => el.addEventListener('input', e => {
   const v = e.target.value.replace(/\D/g, '').slice(0, 15);
   e.target.value = v ? Number(v).toLocaleString('vi-VN') : '';
-});
-['p','r','t'].forEach(i => $(i).addEventListener('input', calc));
+}));
+['p','d','r','t'].forEach(i => $(i).addEventListener('input', calc));
 ['ru','tu','n'].forEach(i => $(i).addEventListener('change', calc));
+
+let tab = 'calc', byDate = true;
+const val = id => Number($(id).value.replace(/\D/g, ''));
+const addMonths = (d, m) => {
+  const last = new Date(d.getFullYear(), d.getMonth() + m + 1, 0).getDate();
+  return new Date(d.getFullYear(), d.getMonth() + m, Math.min(d.getDate(), last));
+};
+const dmy = d => d.toLocaleDateString('vi-VN');
+const span = m => (m >= 12 ? Math.floor(m / 12) + ' năm ' : '') + (m % 12) + ' tháng';
+
+function goal() {
+  const G = val('g'), S = val('s'), i = Math.max(0, num($('gr').value)) / 1200;
+  const now = new Date(); now.setHours(0, 0, 0, 0);
+  const bal = (m, D) => S * Math.pow(1 + i, m) + (i ? D * (Math.pow(1 + i, m) - 1) / i : D * m);
+  const show = (title, big, sub) => {
+    $('title').textContent = title; $('total').textContent = big; $('interest').textContent = sub;
+  };
+  const fail = (big, sub) => { show('Kế hoạch của bạn', big, sub); $('plan').textContent = sub; $('bar').style.width = '0'; };
+  if (!G) return fail('Chưa có mục tiêu', 'Hãy nhập số tiền cần đạt.');
+  let m, D;
+  if (byDate) {
+    const [y, mo, day] = $('when').value.split('-').map(Number);
+    if (!y) return fail('Chọn ngày', 'Hãy chọn ngày muốn đạt mục tiêu.');
+    const end = new Date(y, mo - 1, day);
+    m = (y - now.getFullYear()) * 12 + mo - 1 - now.getMonth();
+    if (addMonths(now, m) > end) m--;
+    if (S >= G) { m = 0; D = 0; }
+    else if (m < 1 || m > 1200) return fail('Ngày chưa hợp lệ', 'Chọn ngày cách hôm nay từ 1 tháng đến 100 năm.');
+    else D = Math.ceil(Math.max(0, G - bal(m, 0)) / (bal(m, 1) - bal(m, 0)));
+    show('Cần gửi mỗi tháng', money(D), 'Trong ' + span(m) + ', đến ' + dmy(end));
+  } else {
+    D = val('pay'); m = 0;
+    while (bal(m, D) < G - 0.5 && m <= 1200) m++;
+    if (m > 1200) return fail('Chưa đạt được', 'Hãy tăng số tiền gửi mỗi tháng.');
+    show('Ngày hoàn thành dự kiến', dmy(addMonths(now, m)), 'Sau ' + span(m));
+  }
+  const end = bal(m, D), own = S + D * m;
+  const done = Math.min(100, S / G * 100);
+  $('bar').style.width = done + '%';
+  $('plan').innerHTML = [['Đã có so với mục tiêu', done.toFixed(1) + '%'], ['Gửi mỗi tháng', money(D)],
+    ['Số tháng', m], ['Tổng vốn góp', money(own)], ['Tiền lãi', money(end - own)], ['Số dư đạt được', money(end)]]
+    .map(([k, v]) => `<div class="cmp"><span>${k}</span><b>${v}</b></div>`).join('');
+}
+
+function refresh() {
+  if (tab === 'calc') { $('title').textContent = 'Tổng tiền nhận cuối kỳ'; calc(); } else goal();
+}
+function setTab(t) {
+  tab = t;
+  $('tabCalc').setAttribute('aria-pressed', t === 'calc');
+  $('tabGoal').setAttribute('aria-pressed', t === 'goal');
+  $('pageCalc').hidden = t !== 'calc';
+  $('pageGoal').hidden = t !== 'goal';
+  refresh();
+}
+function setMode(d) {
+  byDate = d;
+  $('mPay').setAttribute('aria-pressed', d);
+  $('mDate').setAttribute('aria-pressed', !d);
+  $('boxDate').hidden = !d;
+  $('boxPay').hidden = d;
+  goal();
+}
+$('tabCalc').onclick = () => setTab('calc');
+$('tabGoal').onclick = () => setTab('goal');
+$('mPay').onclick = () => setMode(true);
+$('mDate').onclick = () => setMode(false);
+const preset = () => { $('g').value = Number($('kind').value).toLocaleString('vi-VN'); };
+$('kind').addEventListener('change', () => { preset(); goal(); });
+['g','s','gr','pay','when'].forEach(i => $(i).addEventListener('input', goal));
+const later = addMonths(new Date(), 60);
+$('when').value = [later.getFullYear(), later.getMonth() + 1, later.getDate()].map(x => String(x).padStart(2, '0')).join('-');
+preset();
 calc();
 </script>
 </body>
